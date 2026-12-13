@@ -1,14 +1,16 @@
 import { env } from './config/env.js';
-import { connectDB } from './config/db.js';
+import { connectWithRetry } from './config/db.js';
 import { createApp } from './app.js';
 import { cloudinaryEnabled } from './config/cloudinary.js';
 
-await connectDB();
+// Listen first so the site and /api/health respond even while the database is unavailable.
 const server = createApp().listen(env.port, () => {
-  console.log(`GM SPARELINK API listening on :${env.port}`);
+  console.log(`GM SPARELINK listening on :${env.port} (${env.isProd ? 'production' : 'development'})`);
   if (!cloudinaryEnabled) console.warn('Cloudinary is not configured: image uploads will return 503.');
 });
+connectWithRetry();
 
+process.on('unhandledRejection', (err) => console.error('Unhandled rejection:', err));
 const shutdown = () => server.close(() => process.exit(0));
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);

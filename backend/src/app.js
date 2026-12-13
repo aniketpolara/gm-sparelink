@@ -6,7 +6,9 @@ import cors from 'cors';
 import helmet from 'helmet';
 import compression from 'compression';
 import { rateLimit } from 'express-rate-limit';
-import { env } from './config/env.js';
+import { env, configErrors } from './config/env.js';
+import { dbStatus } from './config/db.js';
+import { cloudinaryEnabled } from './config/cloudinary.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
 import routes from './routes/index.js';
 
@@ -31,7 +33,16 @@ export const createApp = () => {
   app.use(express.json({ limit: '100kb' }));
   app.use('/api', rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: 'draft-7', legacyHeaders: false }));
 
-  app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
+  // Deployment diagnostics: reports problems by code/hint only, never secrets.
+  app.get('/api/health', (_req, res) => {
+    const ok = dbStatus.ready && !configErrors.length;
+    res.status(ok ? 200 : 503).json({
+      status: ok ? 'ok' : 'degraded',
+      database: dbStatus.ready ? 'connected' : dbStatus.error || 'connecting',
+      cloudinary: cloudinaryEnabled ? 'configured' : 'not configured',
+      ...(configErrors.length && { config: configErrors }),
+    });
+  });
   app.use('/api', routes);
   app.use('/api', notFoundHandler);
 

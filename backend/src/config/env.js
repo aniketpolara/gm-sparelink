@@ -4,9 +4,11 @@ import fs from 'node:fs';
 const envFile = new URL('../../.env', import.meta.url);
 if (fs.existsSync(envFile) && typeof process.loadEnvFile === 'function') process.loadEnvFile(envFile);
 
+// Missing config is collected (not thrown) so the server can still start and report it at /api/health.
+export const configErrors = [];
 const required = (name, fallback) => {
   const v = process.env[name] ?? fallback;
-  if (v === undefined || v === '') throw new Error(`Missing required env var: ${name}`);
+  if (v === undefined || v === '') configErrors.push(`Missing env var: ${name}`);
   return v;
 };
 
@@ -35,4 +37,4 @@ export const env = {
   maxUploadMb: Number(process.env.MAX_UPLOAD_MB || 5),
 };
 
-if (isProd && env.jwtSecret.length < 32) throw new Error('JWT_SECRET must be at least 32 characters in production');
+if (isProd && env.jwtSecret && env.jwtSecret.length < 32) configErrors.push('JWT_SECRET must be at least 32 characters');

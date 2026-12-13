@@ -44,9 +44,9 @@ export const errorHandler = (err, _req, res, _next) => {
     message = 'Malformed JSON body';
   }
 
-  if (status >= 500) {
+  if (status === 500) {
     console.error(err);
-    if (env.isProd && status === 500) message = 'Internal server error';
+    if (env.isProd) message = 'Internal server error';
   }
   res.status(status).json({ message, ...(details && { details }) });
 };
