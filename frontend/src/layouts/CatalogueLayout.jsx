@@ -89,7 +89,7 @@ function Header() {
   return (
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200/80">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center gap-4 sm:gap-6">
-        <Link to={base} className="shrink-0" aria-label="Catalogue home"><Logo size={36} sub="Product Catalogue" /></Link>
+        <Link to={base} className="shrink-0" aria-label="Catalogue home"><Logo size={36} /></Link>
         <div className="hidden md:block flex-1 max-w-xl mx-auto">{searchBox}</div>
         <nav className="ml-auto md:ml-0 flex items-center gap-1 sm:gap-2">
           <NavLink to={`${base}/categories`} className={({ isActive }) => `hidden sm:inline-flex btn btn-ghost ${isActive ? 'text-brand-600' : ''}`}>Categories</NavLink>
@@ -113,7 +113,7 @@ function Footer() {
       <div className="h-px bg-brand-gradient opacity-70" />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
         <div className="lg:col-span-2">
-          <Logo size={40} light sub="Product Catalogue" />
+          <Logo size={40} light />
           {settings.tagline && <p className="mt-4 text-sm max-w-sm leading-relaxed">{settings.tagline}</p>}
         </div>
         <div>

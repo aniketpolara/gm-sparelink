@@ -25,9 +25,9 @@ export const siteOrigin = (settingsSiteUrl) => settingsSiteUrl || window.locatio
 export const publicCatalogueUrl = (origin) => `${origin}/catalogue`;
 export const clientCatalogueUrl = (origin, token) => `${origin}/catalogue/client/${token}`;
 
-export const publicShareMessage = (url, business = 'GM SPARELINK') =>
+export const publicShareMessage = (url, business = 'GM SPARE LINK') =>
   `Hello! Explore the ${business} product catalogue:\n${url}`;
-export const clientShareMessage = (url, client, business = 'GM SPARELINK') =>
+export const clientShareMessage = (url, client, business = 'GM SPARE LINK') =>
   `Hello ${client},\nHere is your personalised ${business} product catalogue:\n${url}`;
 
 export const linkStatus = (link) => {

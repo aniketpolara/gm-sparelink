@@ -10,7 +10,7 @@ import { clientCatalogueUrl, clientShareMessage, copyText, linkStatus, siteOrigi
 /** Site origin + business name used when building share URLs/messages. */
 export function useShareContext() {
   const { data } = useAsync(() => settingsApi.get(), []);
-  return { origin: siteOrigin(data?.settings?.siteUrl), business: data?.settings?.businessName || 'GM SPARELINK' };
+  return { origin: siteOrigin(data?.settings?.siteUrl), business: data?.settings?.businessName || 'GM SPARE LINK' };
 }
 
 export function CopyButton({ text, label = 'Copy', className = 'btn btn-secondary btn-sm' }) {

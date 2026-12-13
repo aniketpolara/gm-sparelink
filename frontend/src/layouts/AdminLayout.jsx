@@ -25,7 +25,7 @@ export default function AdminLayout() {
   const sidebar = (
     <div className="flex h-full flex-col bg-slate-950 text-slate-300">
       <div className="flex items-center justify-between h-16 px-5 border-b border-white/5">
-        <Logo size={34} light sub="Catalogue Admin" />
+        <Logo size={34} light />
         <button className="lg:hidden text-slate-400 hover:text-white" onClick={() => setOpen(false)} aria-label="Close menu"><X className="size-5" /></button>
       </div>
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-0.5">

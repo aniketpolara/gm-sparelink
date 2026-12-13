@@ -1,4 +1,4 @@
--- GM SPARELINK schema (MySQL 5.7+ / 8.x, MariaDB 10.3+).
+-- GM SPARE LINK schema (MySQL 5.7+ / 8.x, MariaDB 10.3+).
 -- Applied automatically on server start (idempotent). Can also be imported via phpMyAdmin.
 
 CREATE TABLE IF NOT EXISTS users (
@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS client_catalogues (
 
 CREATE TABLE IF NOT EXISTS settings (
   id TINYINT UNSIGNED PRIMARY KEY,
-  business_name VARCHAR(100) NOT NULL DEFAULT 'GM SPARELINK',
+  business_name VARCHAR(100) NOT NULL DEFAULT 'GM SPARE LINK',
   tagline VARCHAR(160) NOT NULL DEFAULT 'Quality spare parts catalogue',
   whatsapp_number VARCHAR(20) NOT NULL DEFAULT '',
   phone VARCHAR(20) NOT NULL DEFAULT '',

@@ -2,16 +2,18 @@ import { useEffect } from 'react';
 import { ChevronLeft, ChevronRight, Loader2, Package, X } from 'lucide-react';
 import { cn } from '../utils/format';
 
-export function Logo({ size = 36, withText = true, light = false, sub }) {
+export const TAGLINE = 'Water Jet Loom Textile Parts Supplier';
+
+export function Logo({ size = 36, withText = true, light = false, sub = TAGLINE }) {
   return (
     <span className="inline-flex items-center gap-2.5 min-w-0">
       <img src="/logo.png" alt="" width={size} height={size} style={{ width: size, height: size }} className="shrink-0" />
       {withText && (
         <span className="flex flex-col leading-none min-w-0">
           <span className={cn('font-display font-extrabold tracking-tight text-[15px] truncate', light ? 'text-white' : 'text-slate-900')}>
-            GM <span className="text-brand-gradient">SPARELINK</span>
+            GM <span className="text-brand-gradient">SPARE LINK</span>
           </span>
-          {sub && <span className={cn('text-[10px] font-semibold uppercase tracking-[0.16em] mt-1', light ? 'text-slate-400' : 'text-slate-500')}>{sub}</span>}
+          {sub && <span className={cn('text-[9px] sm:text-[10px] font-semibold uppercase tracking-[0.06em] sm:tracking-[0.1em] leading-tight mt-1', light ? 'text-slate-400' : 'text-slate-500')}>{sub}</span>}
         </span>
       )}
     </span>

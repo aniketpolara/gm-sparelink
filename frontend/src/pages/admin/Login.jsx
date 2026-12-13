@@ -34,17 +34,17 @@ export default function Login() {
       <div className="hidden lg:flex relative overflow-hidden bg-slate-950 p-12 flex-col justify-between">
         <div className="absolute -top-40 -right-40 size-[480px] rounded-full bg-brand-gradient opacity-20 blur-3xl" />
         <div className="absolute bottom-0 left-0 right-0 h-px bg-brand-gradient opacity-60" />
-        <Logo size={44} light sub="Catalogue Management" />
+        <Logo size={44} light />
         <div className="relative max-w-md">
           <h2 className="text-3xl font-bold text-white leading-tight">Your catalogue, under control.</h2>
           <p className="mt-4 text-slate-400 leading-relaxed">Manage products, control exactly who sees prices, and share public or private catalogues with your clients in seconds.</p>
         </div>
-        <p className="relative text-xs text-slate-500">© {new Date().getFullYear()} GM SPARELINK</p>
+        <p className="relative text-xs text-slate-500">© {new Date().getFullYear()} GM SPARE LINK</p>
       </div>
 
       <div className="flex items-center justify-center p-6 sm:p-12">
         <form onSubmit={submit} className="w-full max-w-sm">
-          <div className="lg:hidden mb-10 flex justify-center"><Logo size={44} sub="Catalogue Admin" /></div>
+          <div className="lg:hidden mb-10 flex justify-center"><Logo size={44} /></div>
           <h1 className="text-2xl font-bold">Sign in</h1>
           <p className="mt-1.5 text-sm text-slate-500">Enter your admin credentials to continue.</p>
 

@@ -35,6 +35,6 @@ export function useDebounce(value, ms = 300) {
 
 export function useTitle(title) {
   useEffect(() => {
-    document.title = title ? `${title} | GM SPARELINK` : 'GM SPARELINK';
+    document.title = title ? `${title} | GM SPARE LINK` : 'GM SPARE LINK';
   }, [title]);
 }
