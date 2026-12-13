@@ -1,9 +1,10 @@
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
-import { User } from '../models/User.js';
+import { one } from '../config/db.js';
+import { mapUser } from '../models/index.js';
 import { ApiError } from '../utils/ApiError.js';
 
-export const signToken = (user) => jwt.sign({ sub: user._id.toString(), role: user.role }, env.jwtSecret, { expiresIn: env.jwtExpiresIn });
+export const signToken = (user) => jwt.sign({ sub: String(user._id), role: user.role }, env.jwtSecret, { expiresIn: env.jwtExpiresIn });
 
 export const protect = async (req, _res, next) => {
   const header = req.headers.authorization || '';
@@ -15,7 +16,7 @@ export const protect = async (req, _res, next) => {
   } catch {
     throw new ApiError(401, 'Session expired or invalid. Please log in again.');
   }
-  const user = await User.findById(payload.sub);
+  const user = mapUser(await one('SELECT id, name, email, role, created_at FROM users WHERE id = ?', [Number(payload.sub)]));
   if (!user) throw new ApiError(401, 'User no longer exists');
   req.user = user;
   next();

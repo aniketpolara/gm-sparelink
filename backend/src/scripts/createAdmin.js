@@ -4,31 +4,29 @@
  * Falls back to ADMIN_EMAIL / ADMIN_PASSWORD / ADMIN_NAME env vars.
  */
 import { parseArgs } from 'node:util';
-import mongoose from 'mongoose';
-import { connectDB } from '../config/db.js';
-import { User, ROLES } from '../models/User.js';
+import { connectDB, closeDB, one, q } from '../config/db.js';
+import { hashPassword } from '../controllers/authController.js';
 
+const ROLES = ['admin', 'editor'];
 const { values } = parseArgs({ options: { email: { type: 'string' }, password: { type: 'string' }, name: { type: 'string' }, role: { type: 'string' } } });
-const email = values.email || process.env.ADMIN_EMAIL;
+const email = (values.email || process.env.ADMIN_EMAIL || '').trim().toLowerCase();
 const password = values.password || process.env.ADMIN_PASSWORD;
 const name = values.name || process.env.ADMIN_NAME || 'Administrator';
 const role = values.role || 'admin';
 
-if (!email || !password) {
-  console.error('Provide --email and --password (or ADMIN_EMAIL / ADMIN_PASSWORD).');
-  process.exit(1);
-}
-if (password.length < 8) { console.error('Password must be at least 8 characters.'); process.exit(1); }
-if (!ROLES.includes(role)) { console.error(`Role must be one of: ${ROLES.join(', ')}`); process.exit(1); }
+const fail = (msg) => { console.error(msg); process.exit(1); };
+if (!email || !password) fail('Provide --email and --password (or ADMIN_EMAIL / ADMIN_PASSWORD).');
+if (!/^\S+@\S+\.\S+$/.test(email)) fail('Invalid email.');
+if (password.length < 8) fail('Password must be at least 8 characters.');
+if (!ROLES.includes(role)) fail(`Role must be one of: ${ROLES.join(', ')}`);
 
 await connectDB();
-let user = await User.findOne({ email: email.toLowerCase() });
-if (user) {
-  Object.assign(user, { password, name, role });
-  await user.save();
-  console.log(`Updated user ${user.email} (${role}).`);
+const hash = await hashPassword(password);
+if (await one('SELECT id FROM users WHERE email = ?', [email])) {
+  await q('UPDATE users SET password = ?, name = ?, role = ? WHERE email = ?', [hash, name, role, email]);
+  console.log(`Updated user ${email} (${role}).`);
 } else {
-  user = await User.create({ email, password, name, role });
-  console.log(`Created user ${user.email} (${role}).`);
+  await q('INSERT INTO users (name, email, password, role) VALUES (?, ?, ?, ?)', [name, email, hash, role]);
+  console.log(`Created user ${email} (${role}).`);
 }
-await mongoose.disconnect();
+await closeDB();

@@ -4,7 +4,7 @@ Admin panel + public catalogue website for GM SPARELINK, with a **dual sharing s
 
 ```
 gm-sparelink/
-  backend/    Node.js · Express 5 · MongoDB (Mongoose) · Cloudinary · JWT
+  backend/    Node.js · Express 5 · MySQL / MariaDB (mysql2) · Cloudinary · JWT
   frontend/   React 19 · Vite · Tailwind CSS v4 · React Router · Axios · Lucide
 ```
 
@@ -33,7 +33,7 @@ Private link tokens are 192-bit `crypto.randomBytes` (base64url). Unknown tokens
 
 ### Prerequisites
 - Node.js **20+**
-- MongoDB 5+ (local service, Docker, or MongoDB Atlas)
+- MySQL 5.7+/8 or MariaDB 10.3+ (XAMPP works locally; Hostinger includes MySQL)
 - A Cloudinary account (free tier is fine). Without one, the app works but image uploads return `503`.
 
 ### Backend
@@ -59,7 +59,7 @@ Open:
 ### Tests
 ```bash
 cd backend
-npm test        # uses database gm_sparelink_test on local MongoDB (override with TEST_MONGODB_URI)
+npm test        # uses database gm_sparelink_test (create it first; override with TEST_DB_NAME). Its tables are dropped and recreated.
 ```
 The tests cover auth, NoSQL-injection stripping, the full price-visibility matrix (public / private ON / private OFF / per-product toggle), search leakage, revoke, expiry, preview access, inactive categories and validation.
 
@@ -72,7 +72,9 @@ The tests cover auth, NoSQL-injection stripping, the full price-visibility matri
 |---|---|
 | `NODE_ENV` | `development` / `production` |
 | `PORT` | API port (default 5000) |
-| `MONGODB_URI` | Mongo connection string |
+| `DB_HOST` / `DB_PORT` | MySQL host and port (default `127.0.0.1` / `3306`) |
+| `DB_USER` / `DB_PASSWORD` | MySQL user and password |
+| `DB_NAME` | Database name (must already exist) |
 | `JWT_SECRET` | Long random string (≥32 chars in production). Generate one: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
 | `JWT_EXPIRES_IN` | Session length, e.g. `7d` |
 | `CORS_ORIGINS` | Comma-separated frontend origins, e.g. `https://gmsparelink.com` |
@@ -90,19 +92,24 @@ The tests cover auth, NoSQL-injection stripping, the full price-visibility matri
 
 ## 4. Database setup
 
-**Local:** install MongoDB Community Server and start the service. The default URI `mongodb://127.0.0.1:27017/gm_sparelink` works as-is.
+**Local (XAMPP):** start MySQL from the XAMPP control panel, then create the database:
+```sql
+CREATE DATABASE gm_sparelink CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+The defaults in `.env.example` (`root`, empty password, `gm_sparelink`) match XAMPP.
 
-**Atlas:** create a free cluster → Database Access (create a user) → Network Access (allow your server's IP) → Connect → Drivers → copy the URI into `MONGODB_URI`, e.g.
-`mongodb+srv://user:pass@cluster0.xxxxx.mongodb.net/gm_sparelink?retryWrites=true&w=majority`
+**Hostinger:** hPanel → Databases → MySQL Databases → create a database and user. Hostinger prefixes both names, e.g. `u123456789_gmsparelink`. Put the database name, user and password into `DB_NAME`, `DB_USER` and `DB_PASSWORD`, with `DB_HOST=localhost`.
 
-Indexes are created automatically by Mongoose on startup:
+**Tables are created automatically** when the server starts, from [`backend/src/config/schema.sql`](backend/src/config/schema.sql). The script is idempotent, so it never drops data. You can also import that file manually through phpMyAdmin.
+
+Tables: `users`, `categories`, `products`, `client_catalogues`, `settings`. They include:
 - unique `slug` on products and categories
-- case-insensitive unique category name
-- unique **optional** SKU (partial index)
-- unique client link `token`
-- compound `{status, categoryId, createdAt}` index for catalogue queries
-
-Collections: `users`, `categories`, `products`, `clientcatalogues`, `settings`.
+- case-insensitive unique category name (via collation)
+- unique **optional** SKU (`NULL` values don't collide)
+- unique, **case-sensitive** client link `token` (`ascii_bin`)
+- a foreign key from products to categories (`ON DELETE RESTRICT`)
+- a composite `(status, category_id, created_at)` index for catalogue queries
+- all dates stored in UTC
 
 Create or reset an admin at any time:
 ```bash
@@ -203,7 +210,7 @@ Product shape: `{name, slug, description, quality, sku, category: {name, slug}, 
 ### Hostinger (recommended: one Node.js app)
 In production, the Express server also serves the built React app, so the whole system is **one Node.js app**. The API is under `/api` and the website is on the same domain.
 
-1. **Database:** Hostinger shared/cloud hosting doesn't include MongoDB, so use a free **MongoDB Atlas** cluster (see section 4). In Atlas → Network Access, allow `0.0.0.0/0` (or your Hostinger server IP).
+1. **Database:** hPanel → **Databases → MySQL Databases** → create a database and user, and note the full (prefixed) names and the password.
 2. **hPanel → Websites → Add website → Node.js Apps → Import Git repository** → choose this GitHub repo.
 3. Build settings:
    | Setting | Value |
@@ -215,7 +222,11 @@ In production, the Express server also serves the built React app, so the whole 
 4. **Environment variables** (hPanel → app → Environment variables):
    ```
    NODE_ENV=production
-   MONGODB_URI=mongodb+srv://...            # from Atlas
+   DB_HOST=localhost
+   DB_PORT=3306
+   DB_NAME=u123456789_gmsparelink      # your prefixed DB name
+   DB_USER=u123456789_gmadmin          # your prefixed DB user
+   DB_PASSWORD=<database password>
    JWT_SECRET=<64+ random characters>
    CORS_ORIGINS=https://yourdomain.com
    CLOUDINARY_CLOUD_NAME=...
@@ -228,7 +239,7 @@ In production, the Express server also serves the built React app, so the whole 
    ```bash
    npm run seed:admin -- --email admin@yourdomain.com --password "StrongPass123"
    ```
-   Or run the same command on your own PC with `MONGODB_URI` in `backend/.env` pointing at Atlas.
+   Tables are created automatically on first start. Optionally load demo products: `npm run seed:demo`.
 6. Log in at `https://yourdomain.com/admin` → **Settings → Website URL** = `https://yourdomain.com`.
 
 **Hostinger VPS instead?** Install Node 20+, clone the repo, create `backend/.env`, run `npm run build`, then `pm2 start npm --name gm-sparelink -- start`, and put Nginx in front (`proxy_pass http://127.0.0.1:5000;`).
@@ -266,7 +277,7 @@ With this setup, leave `VITE_API_URL` empty.
 - bcrypt (12 rounds) password hashing. JWT with expiry. Role-based route guards.
 - Helmet headers, strict CORS allow-list, 100 kb JSON limit, gzip compression.
 - Rate limits: global 600/min, login 10/15 min, catalogue 120/min, uploads 60/10 min.
-- `$`- and dotted keys are stripped from request bodies. Express 5's simple query parser blocks nested query objects. All user search input is regex-escaped.
-- Field whitelists on every write (no mass assignment). Mongoose schema validation.
+- Every SQL query uses `?` placeholders, and objects are never expanded into SQL (`stringifyObjects`). Identifiers such as sort columns come from whitelists. LIKE wildcards in search input are escaped. Express 5's simple query parser blocks nested query objects.
+- Field whitelists and type/length validation on every write (no mass assignment), backed by database constraints.
 - Image uploads go through type and magic-byte checks and a size limit. The Cloudinary secret stays on the server.
 - Price permissions are decided by server-side resolvers and a whitelist serializer, never by the client.

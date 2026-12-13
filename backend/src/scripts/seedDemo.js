@@ -1,15 +1,11 @@
 /**
- * Seeds demo textile-machinery categories and products. Safe to re-run: existing slugs are skipped.
+ * Seeds demo textile-machinery categories and products. Safe to re-run: existing slugs/SKUs are skipped.
  * Usage: npm run seed:demo           (add products)
  *        npm run seed:demo -- --reset (delete ALL products, categories and client links first)
  */
 import { parseArgs } from 'node:util';
-import mongoose from 'mongoose';
-import { connectDB } from '../config/db.js';
-import { Category } from '../models/Category.js';
-import { Product } from '../models/Product.js';
-import { ClientCatalogue } from '../models/ClientCatalogue.js';
-import { Setting } from '../models/Setting.js';
+import { connectDB, closeDB, one, q } from '../config/db.js';
+import { generateToken } from '../models/index.js';
 import { slugify } from '../utils/helpers.js';
 
 const { values } = parseArgs({ options: { reset: { type: 'boolean', default: false } } });
@@ -67,33 +63,41 @@ const DATA = [
 await connectDB();
 
 if (values.reset) {
-  await Promise.all([Product.deleteMany({}), Category.deleteMany({}), ClientCatalogue.deleteMany({})]);
+  await q('DELETE FROM products');
+  await q('DELETE FROM categories');
+  await q('DELETE FROM client_catalogues');
   console.log('Cleared products, categories and client links.');
 }
 
 let catCount = 0, prodCount = 0;
 for (const [name, description, products] of DATA) {
   const slug = slugify(name);
-  let cat = await Category.findOne({ slug });
-  if (!cat) { cat = await Category.create({ name, slug, description }); catCount++; }
+  let cat = await one('SELECT id FROM categories WHERE slug = ?', [slug]);
+  if (!cat) {
+    const { insertId } = await q('INSERT INTO categories (name, slug, description) VALUES (?, ?, ?)', [name, slug, description]);
+    cat = { id: insertId };
+    catCount++;
+  }
   for (const [pName, sku, quality, rate, showPrice, desc, active = true] of products) {
     const pSlug = slugify(pName);
-    if (await Product.exists({ $or: [{ slug: pSlug }, { sku }] })) continue;
-    await Product.create({ name: pName, slug: pSlug, sku, quality, rate, showPrice, description: desc, categoryId: cat._id, status: active ? 'active' : 'inactive' });
+    if (await one('SELECT id FROM products WHERE slug = ? OR sku = ?', [pSlug, sku])) continue;
+    await q(
+      'INSERT INTO products (name, slug, sku, quality, rate, show_price, description, category_id, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [pName, pSlug, sku, quality, rate, showPrice, desc, cat.id, active ? 'active' : 'inactive']
+    );
     prodCount++;
   }
 }
 
-const settings = await Setting.get();
-if (settings.tagline === 'Quality spare parts catalogue') {
-  settings.tagline = 'Spinning, weaving, knitting and winding spares for textile mills across India.';
-  await settings.save();
-}
+await q("UPDATE settings SET tagline = ? WHERE id = 1 AND tagline = 'Quality spare parts catalogue'", [
+  'Spinning, weaving, knitting and winding spares for textile mills across India.',
+]);
 
-if (!(await ClientCatalogue.exists({ clientName: 'Demo Client' }))) {
-  const link = await ClientCatalogue.create({ clientName: 'Demo Client', companyName: 'Demo Textiles Pvt Ltd', showPrices: true });
-  console.log(`Demo client link: /catalogue/client/${link.token}`);
+if (!(await one("SELECT id FROM client_catalogues WHERE client_name = 'Demo Client'"))) {
+  const token = generateToken();
+  await q('INSERT INTO client_catalogues (client_name, company_name, show_prices, token) VALUES (?, ?, 1, ?)', ['Demo Client', 'Demo Textiles Pvt Ltd', token]);
+  console.log(`Demo client link: /catalogue/client/${token}`);
 }
 
 console.log(`Added ${catCount} categories and ${prodCount} products.`);
-await mongoose.disconnect();
+await closeDB();

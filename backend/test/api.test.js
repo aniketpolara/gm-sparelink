@@ -1,12 +1,15 @@
-// Integration tests against a real MongoDB (TEST_MONGODB_URI, default local gm_sparelink_test).
+// Integration tests against a real MySQL/MariaDB database (TEST_DB_NAME, default gm_sparelink_test).
+// The database must exist; all its tables are dropped and recreated.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import mongoose from 'mongoose';
-import { connectDB } from '../src/config/db.js';
+import { connectDB, closeDB, q } from '../src/config/db.js';
 import { createApp } from '../src/app.js';
-import { User } from '../src/models/User.js';
+import { hashPassword } from '../src/controllers/authController.js';
 
-const URI = process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27017/gm_sparelink_test';
+const DB = process.env.TEST_DB_NAME || 'gm_sparelink_test';
+const dropAll = async () => {
+  for (const t of ['products', 'categories', 'client_catalogues', 'users', 'settings']) await q(`DROP TABLE IF EXISTS ${t}`);
+};
 let server, base, token;
 
 const api = async (method, path, body, auth = token) => {
@@ -19,25 +22,26 @@ const api = async (method, path, body, auth = token) => {
 };
 
 before(async () => {
-  await connectDB(URI);
-  await mongoose.connection.dropDatabase();
-  await Promise.all(Object.values(mongoose.models).map((m) => m.syncIndexes()));
-  await User.create({ name: 'Admin', email: 'admin@test.com', password: 'password123', role: 'admin' });
+  await connectDB(DB);
+  await dropAll();
+  await closeDB();
+  await connectDB(DB); // recreate schema from scratch
+  await q('INSERT INTO users (name, email, password, role) VALUES (?, ?, ?, ?)', ['Admin', 'admin@test.com', await hashPassword('password123'), 'admin']);
   server = createApp().listen(0);
   base = `http://127.0.0.1:${server.address().port}/api`;
 });
 
 after(async () => {
   server.close();
-  await mongoose.connection.dropDatabase();
-  await mongoose.disconnect();
+  await dropAll();
+  await closeDB();
 });
 
 const ids = {};
 
 test('auth: rejects bad credentials, accepts good ones, protects admin routes', async () => {
   assert.equal((await api('POST', '/auth/login', { email: 'admin@test.com', password: 'wrong' }, null)).status, 401);
-  assert.equal((await api('POST', '/auth/login', { email: { $ne: null }, password: 'x' }, null)).status, 401); // operator stripped, no login
+  assert.equal((await api('POST', '/auth/login', { email: { $ne: null }, password: 'x' }, null)).status, 400); // object rejected, no login
   const ok = await api('POST', '/auth/login', { email: 'admin@test.com', password: 'password123' }, null);
   assert.equal(ok.status, 200);
   assert.equal(ok.body.user.password, undefined);
@@ -138,7 +142,7 @@ test('revoked, expired and unknown links are refused', async () => {
   await api('PATCH', `/client-catalogues/${ids.linkOn._id}/status`, { isActive: true });
   assert.equal((await api('GET', `/catalogue/client/${ids.linkOn.token}/products`, null, null)).status, 200);
 
-  await mongoose.model('ClientCatalogue').updateOne({ _id: ids.linkOn._id }, { expiresAt: new Date(Date.now() - 1000) });
+  await q('UPDATE client_catalogues SET expires_at = ? WHERE id = ?', [new Date(Date.now() - 1000), ids.linkOn._id]);
   assert.equal((await api('GET', `/catalogue/client/${ids.linkOn.token}`, null, null)).status, 410);
   assert.equal((await api('GET', '/catalogue/client/nonexistenttokenvalue1234567', null, null)).status, 404);
   assert.equal((await api('GET', `/catalogue/client/${ids.linkOn._id}`, null, null)).status, 404); // DB id is not a token
@@ -173,4 +177,15 @@ test('admin product list, stats and validation', async () => {
   assert.equal((await api('GET', '/products/not-an-id')).status, 400);
   assert.equal((await api('PUT', `/products/${ids.a}`, { image: { url: 'https://evil.com/x.jpg', publicId: 'x' } })).status, 400);
   assert.equal((await api('POST', '/upload')).status, process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_SECRET ? 400 : 503); // missing file / not configured
+});
+
+test('mysql: tokens are case-sensitive; empty SKUs do not collide', async () => {
+  const link = (await api('POST', '/client-catalogues', { clientName: 'Case', showPrices: true })).body.link;
+  const flipped = link.token.replace(/[a-z]/, (c) => c.toUpperCase());
+  if (flipped !== link.token) assert.equal((await api('GET', `/catalogue/client/${flipped}`, null, null)).status, 404);
+  const mk = (name) => api('POST', '/products', { name, sku: '', categoryId: ids.cat });
+  assert.equal((await mk('No SKU 1')).status, 201);
+  const second = await mk('No SKU 2');
+  assert.equal(second.status, 201);
+  assert.equal(second.body.product.sku, null);
 });

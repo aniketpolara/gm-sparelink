@@ -7,7 +7,6 @@ import helmet from 'helmet';
 import compression from 'compression';
 import { rateLimit } from 'express-rate-limit';
 import { env } from './config/env.js';
-import { sanitizeBody } from './middleware/sanitize.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
 import routes from './routes/index.js';
 
@@ -30,7 +29,6 @@ export const createApp = () => {
   app.use(cors({ origin: env.corsOrigins, credentials: false }));
   app.use(compression());
   app.use(express.json({ limit: '100kb' }));
-  app.use(sanitizeBody);
   app.use('/api', rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: 'draft-7', legacyHeaders: false }));
 
   app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));

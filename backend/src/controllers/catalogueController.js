@@ -1,10 +1,8 @@
-import { Product } from '../models/Product.js';
-import { Category } from '../models/Category.js';
-import { ClientCatalogue } from '../models/ClientCatalogue.js';
-import { Setting, PUBLIC_SETTING_FIELDS } from '../models/Setting.js';
+import { one, q } from '../config/db.js';
+import { isLinkUsable, mapCategory, mapClientLink, mapProduct, mapSettings, PRODUCT_SELECT, PUBLIC_SETTING_FIELDS } from '../models/index.js';
 import { serializeProduct, serializeCategory } from '../services/catalogueSerializer.js';
 import { ApiError, badRequest, notFound } from '../utils/ApiError.js';
-import { escapeRegex, pageParams, pick, str } from '../utils/helpers.js';
+import { likeContains, pageParams, pagination, str } from '../utils/helpers.js';
 
 /* ---------- Resolvers: decide the catalogue context. Price permission is set ONLY here. ---------- */
 
@@ -18,12 +16,12 @@ const TOKEN_RX = /^[A-Za-z0-9_-]{20,64}$/;
 export const resolveClient = async (req, _res, next) => {
   const { token } = req.params;
   if (!TOKEN_RX.test(token)) throw notFound('Catalogue link not found');
-  const link = await ClientCatalogue.findOne({ token });
+  const link = mapClientLink(await one('SELECT * FROM client_catalogues WHERE token = ?', [token]));
   if (!link) throw notFound('Catalogue link not found');
-  if (!link.isUsable()) throw new ApiError(410, 'This catalogue link has expired or been deactivated. Please contact us for a new link.');
+  if (!isLinkUsable(link)) throw new ApiError(410, 'This catalogue link has expired or been deactivated. Please contact us for a new link.');
   // Track last access, at most once per 5 minutes per link.
-  if (!link.lastAccessedAt || Date.now() - link.lastAccessedAt.getTime() > 5 * 60_000) {
-    ClientCatalogue.updateOne({ _id: link._id }, { lastAccessedAt: new Date() }).catch(() => {});
+  if (!link.lastAccessedAt || Date.now() - new Date(link.lastAccessedAt).getTime() > 5 * 60_000) {
+    q('UPDATE client_catalogues SET last_accessed_at = ? WHERE id = ?', [new Date(), link._id]).catch(() => {});
   }
   req.catalogue = {
     type: 'client',
@@ -44,89 +42,87 @@ export const resolvePreview = (req, _res, next) => {
 
 /* ---------- Helpers ---------- */
 
-const visibleCategoryFilter = (ctx) => (ctx.includeInactive ? {} : { status: 'active' });
+/** Visibility conditions for products joined with categories (p, c). */
+const visibility = (ctx) => (ctx.includeInactive ? [] : ["p.status = 'active'", "c.status = 'active'"]);
 
-const buildProductFilter = async (ctx, { q, category }) => {
-  const categories = await Category.find(visibleCategoryFilter(ctx)).select('_id name slug').lean();
-  let categoryIds = categories.map((c) => c._id);
-  const filter = {};
-  if (!ctx.includeInactive) filter.status = 'active';
-
-  if (category) {
-    const cat = categories.find((c) => c.slug === category);
-    if (!cat) throw notFound('Category not found');
-    categoryIds = [cat._id];
-  }
-  filter.categoryId = { $in: categoryIds };
-
-  if (q) {
-    if (q.length > 100) throw badRequest('Search query too long');
-    const rx = new RegExp(escapeRegex(q), 'i');
-    const matchingCats = categories.filter((c) => rx.test(c.name)).map((c) => c._id);
-    filter.$or = [{ name: rx }, { sku: rx }, { description: rx }, { quality: rx }, { categoryId: { $in: matchingCats } }];
-  }
-  return filter;
-};
+const findVisibleCategory = async (ctx, slug) =>
+  mapCategory(await one(`SELECT * FROM categories WHERE slug = ? ${ctx.includeInactive ? '' : "AND status = 'active'"}`, [String(slug).toLowerCase()]));
 
 // Sorting by price is deliberately not offered: it would leak relative ordering of hidden prices.
-const SORTS = { newest: { createdAt: -1, _id: -1 }, name: { name: 1, _id: 1 }, 'name-desc': { name: -1, _id: -1 } };
+const SORTS = { newest: 'p.created_at DESC, p.id DESC', name: 'p.name ASC, p.id ASC', 'name-desc': 'p.name DESC, p.id DESC' };
 
 /* ---------- Handlers ---------- */
 
 export const getCatalogueInfo = async (req, res) => {
   const ctx = req.catalogue;
-  const [settings, categories, counts] = await Promise.all([
-    Setting.get(),
-    Category.find(visibleCategoryFilter(ctx)).sort({ name: 1 }).collation({ locale: 'en' }).lean(),
-    Product.aggregate([{ $match: ctx.includeInactive ? {} : { status: 'active' } }, { $group: { _id: '$categoryId', n: { $sum: 1 } } }]),
+  const [settings, categories] = await Promise.all([
+    one('SELECT * FROM settings WHERE id = 1'),
+    q(
+      `SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id ${ctx.includeInactive ? '' : "AND p.status = 'active'"}) AS product_count
+       FROM categories c ${ctx.includeInactive ? '' : "WHERE c.status = 'active'"} ORDER BY c.name`
+    ),
   ]);
-  const countMap = new Map(counts.map((c) => [String(c._id), c.n]));
+  const s = mapSettings(settings);
   res.json({
     catalogue: { type: ctx.type, mode: ctx.mode, showPrices: ctx.showPrices, client: ctx.client || null, preview: !!ctx.preview },
-    settings: pick(settings.toObject(), PUBLIC_SETTING_FIELDS),
-    categories: categories.map((c) => serializeCategory(c, countMap.get(String(c._id)) || 0)),
+    settings: Object.fromEntries(PUBLIC_SETTING_FIELDS.map((k) => [k, s[k]])),
+    categories: categories.map(mapCategory).map((c) => serializeCategory(c, c.productCount)),
   });
 };
 
 export const listCatalogueProducts = async (req, res) => {
   const ctx = req.catalogue;
-  const q = str(req.query.q);
-  if (req.route?.path === '/search' && !q) throw badRequest('Search query "q" is required');
-  const { page, limit, skip } = pageParams(req.query, { maxLimit: 60, defLimit: 24 });
-  const filter = await buildProductFilter(ctx, { q, category: str(req.query.category) });
+  const qs = str(req.query.q);
+  if (req.route?.path === '/search' && !qs) throw badRequest('Search query "q" is required');
+  if (qs.length > 100) throw badRequest('Search query too long');
+  const { page, limit, offset } = pageParams(req.query, { maxLimit: 60, defLimit: 24 });
+
+  const where = visibility(ctx);
+  const params = [];
+  const category = str(req.query.category);
+  if (category) {
+    const cat = await findVisibleCategory(ctx, category);
+    if (!cat) throw notFound('Category not found');
+    where.push('p.category_id = ?');
+    params.push(cat._id);
+  }
+  if (qs) {
+    const like = likeContains(qs);
+    where.push('(p.name LIKE ? OR p.sku LIKE ? OR p.description LIKE ? OR p.quality LIKE ? OR c.name LIKE ?)');
+    params.push(like, like, like, like, like);
+  }
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const sort = SORTS[str(req.query.sort)] || SORTS.newest;
 
-  const [items, total] = await Promise.all([
-    Product.find(filter).populate('categoryId', 'name slug').sort(sort).collation({ locale: 'en' }).skip(skip).limit(limit).lean(),
-    Product.countDocuments(filter),
+  const [rows, [{ total }]] = await Promise.all([
+    q(`${PRODUCT_SELECT} ${whereSql} ORDER BY ${sort} LIMIT ? OFFSET ?`, [...params, limit, offset]),
+    q(`SELECT COUNT(*) AS total FROM products p JOIN categories c ON c.id = p.category_id ${whereSql}`, params),
   ]);
   res.json({
-    products: items.map((p) => serializeProduct(p, ctx.showPrices, { preview: ctx.preview })),
-    pagination: { page, limit, total, pages: Math.ceil(total / limit) || 1 },
-    query: q,
+    products: rows.map(mapProduct).map((p) => serializeProduct(p, ctx.showPrices, { preview: ctx.preview })),
+    pagination: pagination(page, limit, total),
+    query: qs,
   });
 };
 
 export const getCatalogueProduct = async (req, res) => {
   const ctx = req.catalogue;
-  const filter = { slug: String(req.params.slug).toLowerCase() };
-  if (!ctx.includeInactive) filter.status = 'active';
-  const product = await Product.findOne(filter).populate('categoryId', 'name slug status').lean();
-  if (!product || (!ctx.includeInactive && product.categoryId?.status !== 'active')) throw notFound('Product not found');
+  const vis = visibility(ctx);
+  const product = mapProduct(await one(`${PRODUCT_SELECT} WHERE ${['p.slug = ?', ...vis].join(' AND ')}`, [String(req.params.slug).toLowerCase()]));
+  if (!product) throw notFound('Product not found');
 
-  const relatedFilter = { categoryId: product.categoryId._id, _id: { $ne: product._id } };
-  if (!ctx.includeInactive) relatedFilter.status = 'active';
-  const related = await Product.find(relatedFilter).populate('categoryId', 'name slug').sort({ createdAt: -1 }).limit(4).lean();
-
+  const related = await q(`${PRODUCT_SELECT} WHERE ${['p.category_id = ?', 'p.id <> ?', ...vis].join(' AND ')} ORDER BY p.created_at DESC LIMIT 4`, [
+    product.categoryId._id,
+    product._id,
+  ]);
   res.json({
     product: serializeProduct(product, ctx.showPrices, { detail: true, preview: ctx.preview }),
-    related: related.map((p) => serializeProduct(p, ctx.showPrices, { preview: ctx.preview })),
+    related: related.map(mapProduct).map((p) => serializeProduct(p, ctx.showPrices, { preview: ctx.preview })),
   });
 };
 
 export const getCatalogueCategory = async (req, res) => {
-  const ctx = req.catalogue;
-  const category = await Category.findOne({ slug: String(req.params.slug).toLowerCase(), ...visibleCategoryFilter(ctx) }).lean();
+  const category = await findVisibleCategory(req.catalogue, req.params.slug);
   if (!category) throw notFound('Category not found');
   res.json({ category: serializeCategory(category) });
 };

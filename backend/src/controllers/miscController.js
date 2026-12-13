@@ -1,26 +1,29 @@
-import { Product } from '../models/Product.js';
-import { Category } from '../models/Category.js';
-import { ClientCatalogue } from '../models/ClientCatalogue.js';
-import { Setting } from '../models/Setting.js';
+import { one, q } from '../config/db.js';
+import { mapProduct, mapSettings, PRODUCT_SELECT } from '../models/index.js';
 import { uploadBuffer, deleteImage, isOwnPublicId } from '../services/imageService.js';
 import { ApiError, badRequest } from '../utils/ApiError.js';
-import { pick } from '../utils/helpers.js';
+import { buildSet } from '../utils/helpers.js';
+import { PHONE, validate } from '../utils/validate.js';
 import { cloudinaryEnabled } from '../config/cloudinary.js';
 
 /* ---------- Dashboard ---------- */
 export const getStats = async (_req, res) => {
-  const now = new Date();
-  const [total, active, categories, visible, activeLinks, recent] = await Promise.all([
-    Product.countDocuments(),
-    Product.countDocuments({ status: 'active' }),
-    Category.countDocuments(),
-    Product.countDocuments({ showPrice: true }),
-    ClientCatalogue.countDocuments({ isActive: true, $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }] }),
-    Product.find().sort({ updatedAt: -1 }).limit(6).populate('categoryId', 'name').lean(),
+  const [counts, recent] = await Promise.all([
+    one(`SELECT
+        (SELECT COUNT(*) FROM products) AS total,
+        (SELECT COUNT(*) FROM products WHERE status = 'active') AS active,
+        (SELECT COUNT(*) FROM categories) AS categories,
+        (SELECT COUNT(*) FROM products WHERE show_price = 1) AS visible,
+        (SELECT COUNT(*) FROM client_catalogues WHERE is_active = 1 AND (expires_at IS NULL OR expires_at > ?)) AS links`, [new Date()]),
+    q(`${PRODUCT_SELECT} ORDER BY p.updated_at DESC, p.id DESC LIMIT 6`),
   ]);
+  const n = Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, Number(v)]));
   res.json({
-    stats: { totalProducts: total, activeProducts: active, inactiveProducts: total - active, totalCategories: categories, visiblePrices: visible, hiddenPrices: total - visible, activeClientLinks: activeLinks },
-    recentProducts: recent,
+    stats: {
+      totalProducts: n.total, activeProducts: n.active, inactiveProducts: n.total - n.active, totalCategories: n.categories,
+      visiblePrices: n.visible, hiddenPrices: n.total - n.visible, activeClientLinks: n.links,
+    },
+    recentProducts: recent.map(mapProduct),
   });
 };
 
@@ -35,25 +38,32 @@ export const uploadImageHandler = async (req, res) => {
 export const deleteUploadHandler = async (req, res) => {
   const publicId = req.params.publicId;
   if (!isOwnPublicId(publicId)) throw badRequest('Invalid image id');
-  const inUse = (await Product.exists({ 'image.publicId': publicId })) || (await Category.exists({ 'image.publicId': publicId }));
+  const inUse = await one('SELECT 1 FROM products WHERE image_public_id = ? UNION SELECT 1 FROM categories WHERE image_public_id = ? LIMIT 1', [publicId, publicId]);
   if (inUse) throw new ApiError(409, 'Image is in use and cannot be deleted directly');
   await deleteImage(publicId);
   res.json({ message: 'Image deleted' });
 };
 
 /* ---------- Settings ---------- */
-const SETTING_FIELDS = ['businessName', 'tagline', 'whatsappNumber', 'phone', 'email', 'address', 'siteUrl'];
-
-export const getSettings = async (_req, res) => {
-  res.json({ settings: await Setting.get(), cloudinaryEnabled });
+const SCHEMA = {
+  businessName: { type: 'string', max: 100, label: 'Business name' },
+  tagline: { type: 'string', max: 160, label: 'Tagline' },
+  whatsappNumber: { type: 'string', max: 20, pattern: PHONE, label: 'WhatsApp number' },
+  phone: { type: 'string', max: 20, pattern: PHONE, label: 'Phone' },
+  email: { type: 'string', max: 120, pattern: /^(\S+@\S+\.\S+)?$/, label: 'Email' },
+  address: { type: 'string', max: 300, label: 'Address' },
+  siteUrl: { type: 'string', max: 200, pattern: /^(https?:\/\/\S+)?$/, label: 'Website URL' },
 };
+const COLUMNS = { businessName: 'business_name', tagline: 'tagline', whatsappNumber: 'whatsapp_number', phone: 'phone', email: 'email', address: 'address', siteUrl: 'site_url' };
+
+const getRow = async () => mapSettings(await one('SELECT * FROM settings WHERE id = 1'));
+
+export const getSettings = async (_req, res) => res.json({ settings: await getRow(), cloudinaryEnabled });
 
 export const updateSettings = async (req, res) => {
-  const data = pick(req.body, SETTING_FIELDS);
-  if (data.siteUrl && !/^https?:\/\/[^\s]+$/.test(data.siteUrl)) throw badRequest('Site URL must start with http:// or https://');
+  const data = validate(req.body, SCHEMA, { partial: true });
   if (data.siteUrl) data.siteUrl = data.siteUrl.replace(/\/+$/, '');
-  const settings = await Setting.get();
-  settings.set(data);
-  await settings.save();
-  res.json({ settings, cloudinaryEnabled });
+  const { sql, params } = buildSet(data, COLUMNS);
+  if (sql) await q(`UPDATE settings SET ${sql} WHERE id = 1`, params);
+  res.json({ settings: await getRow(), cloudinaryEnabled });
 };

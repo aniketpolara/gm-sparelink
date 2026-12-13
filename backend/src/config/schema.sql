@@ -1,0 +1,72 @@
+-- GM SPARELINK schema (MySQL 5.7+ / 8.x, MariaDB 10.3+).
+-- Applied automatically on server start (idempotent). Can also be imported via phpMyAdmin.
+
+CREATE TABLE IF NOT EXISTS users (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(80) NOT NULL,
+  email VARCHAR(190) NOT NULL UNIQUE,
+  password VARCHAR(100) NOT NULL,
+  role ENUM('admin','editor') NOT NULL DEFAULT 'admin',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS categories (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(80) NOT NULL UNIQUE,            -- case-insensitive via collation
+  slug VARCHAR(100) NOT NULL UNIQUE,
+  description VARCHAR(1000) NOT NULL DEFAULT '',
+  image_url VARCHAR(500) NULL,
+  image_public_id VARCHAR(255) NULL,
+  status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_categories_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS products (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(150) NOT NULL,
+  slug VARCHAR(190) NOT NULL UNIQUE,
+  description TEXT NULL,
+  quality VARCHAR(60) NOT NULL DEFAULT '',
+  rate DECIMAL(12,2) NULL,
+  show_price TINYINT(1) NOT NULL DEFAULT 0,
+  sku VARCHAR(60) NULL UNIQUE,                 -- optional; NULLs don't collide
+  image_url VARCHAR(500) NULL,
+  image_public_id VARCHAR(255) NULL,
+  category_id INT UNSIGNED NOT NULL,
+  status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_products_catalogue (status, category_id, created_at),
+  CONSTRAINT fk_products_category FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS client_catalogues (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  client_name VARCHAR(100) NOT NULL,
+  company_name VARCHAR(120) NOT NULL DEFAULT '',
+  contact_number VARCHAR(20) NOT NULL DEFAULT '',
+  token VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,  -- case-sensitive
+  show_prices TINYINT(1) NOT NULL DEFAULT 1,
+  expires_at DATETIME NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  last_accessed_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS settings (
+  id TINYINT UNSIGNED PRIMARY KEY,
+  business_name VARCHAR(100) NOT NULL DEFAULT 'GM SPARELINK',
+  tagline VARCHAR(160) NOT NULL DEFAULT 'Quality spare parts catalogue',
+  whatsapp_number VARCHAR(20) NOT NULL DEFAULT '',
+  phone VARCHAR(20) NOT NULL DEFAULT '',
+  email VARCHAR(120) NOT NULL DEFAULT '',
+  address VARCHAR(300) NOT NULL DEFAULT '',
+  site_url VARCHAR(200) NOT NULL DEFAULT '',
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO settings (id) VALUES (1);
