@@ -1,0 +1,14 @@
+{
+  "name": "gm-sparelink",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GM SPARELINK Catalogue Management System (Express API + React catalogue served as one Node app)",
+  "type": "module",
+  "engines": { "node": ">=20.12" },
+  "scripts": {
+    "build": "npm ci --prefix backend --omit=dev && npm ci --prefix frontend --include=dev && npm run build --prefix frontend",
+    "start": "node backend/src/server.js",
+    "seed:admin": "npm run seed:admin --prefix backend --",
+    "seed:demo": "npm run seed:demo --prefix backend --"
+  }
+}

@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Manrope", "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  /* Brand palette sampled from the GM SPARELINK mark (magenta → coral → amber) */
+  --color-brand-50: #fff1f6;
+  --color-brand-100: #ffe2ee;
+  --color-brand-200: #ffc3dc;
+  --color-brand-300: #ff94bf;
+  --color-brand-400: #ff5a9c;
+  --color-brand-500: #ff2d86;
+  --color-brand-600: #e8126f;
+  --color-brand-700: #c20a5b;
+  --color-brand-800: #9c0c4c;
+  --color-brand-900: #7f0e41;
+  --color-coral-500: #ff6a55;
+  --color-amber-brand: #ffac28;
+
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 3px rgb(15 23 42 / 0.06);
+  --shadow-lift: 0 10px 30px -12px rgb(15 23 42 / 0.18);
+}
+
+@layer base {
+  html { -webkit-tap-highlight-color: transparent; }
+  body { @apply bg-slate-50 text-slate-800 antialiased; font-feature-settings: "cv11", "ss01"; }
+  h1, h2, h3, h4 { @apply font-display text-slate-900 tracking-tight; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-brand-500; }
+}
+
+@utility bg-brand-gradient {
+  background-image: linear-gradient(135deg, #ff12a4 0%, #ff6a55 52%, #ffac28 100%);
+}
+@utility text-brand-gradient {
+  background-image: linear-gradient(135deg, #ff12a4 0%, #ff6a55 52%, #ffac28 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 h-10 text-sm font-semibold whitespace-nowrap transition-colors disabled:opacity-50 disabled:cursor-not-allowed select-none; }
+  .btn-sm { @apply h-8 px-3 text-xs rounded-md; }
+  .btn-primary { @apply bg-brand-600 text-white hover:bg-brand-700 shadow-sm; }
+  .btn-dark { @apply bg-slate-900 text-white hover:bg-slate-800; }
+  .btn-secondary { @apply bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 hover:border-slate-300; }
+  .btn-ghost { @apply text-slate-600 hover:bg-slate-100 hover:text-slate-900; }
+  .btn-danger { @apply bg-red-600 text-white hover:bg-red-700; }
+  .btn-whatsapp { @apply bg-[#25D366] text-white hover:bg-[#1ebe5b]; }
+  .icon-btn { @apply inline-flex items-center justify-center size-9 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors disabled:opacity-40; }
+
+  .label { @apply block text-sm font-medium text-slate-700 mb-1.5; }
+  .input { @apply block w-full h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 transition focus:outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/10 disabled:bg-slate-50; }
+  textarea.input { @apply h-auto py-2.5 leading-relaxed; }
+  .hint { @apply mt-1 text-xs text-slate-500; }
+  .field-error { @apply mt-1 text-xs text-red-600; }
+
+  .card { @apply bg-white rounded-xl border border-slate-200/80 shadow-card; }
+  .badge { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset; }
+  .badge-green { @apply bg-emerald-50 text-emerald-700 ring-emerald-600/20; }
+  .badge-gray { @apply bg-slate-100 text-slate-600 ring-slate-500/20; }
+  .badge-amber { @apply bg-amber-50 text-amber-700 ring-amber-600/20; }
+  .badge-red { @apply bg-red-50 text-red-700 ring-red-600/20; }
+  .badge-brand { @apply bg-brand-50 text-brand-700 ring-brand-600/20; }
+
+  .th { @apply px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500; }
+  .td { @apply px-4 py-3 text-sm text-slate-700 align-middle; }
+}
