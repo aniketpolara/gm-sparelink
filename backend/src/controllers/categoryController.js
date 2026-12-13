@@ -1,6 +1,6 @@
 import { one, q } from '../config/db.js';
 import { mapCategory } from '../models/index.js';
-import { ApiError, notFound } from '../utils/ApiError.js';
+import { notFound } from '../utils/ApiError.js';
 import { assertId, buildSet, likeContains, str, uniqueSlug } from '../utils/helpers.js';
 import { STATUS, validate } from '../utils/validate.js';
 import { parseImage, cleanupReplacedImage } from './imageInput.js';
@@ -57,9 +57,11 @@ export const deleteCategory = async (req, res) => {
   const id = assertId(req.params.id);
   const existing = await findById(id);
   if (!existing) throw notFound('Category not found');
-  const { n } = await one('SELECT COUNT(*) AS n FROM products WHERE category_id = ?', [id]);
-  if (n) throw new ApiError(409, `Cannot delete: ${n} product(s) belong to this category. Move or delete them first.`);
+  // Deleting a category also deletes its products (and their Cloudinary images).
+  const products = await q('SELECT image_public_id FROM products WHERE category_id = ?', [id]);
+  await q('DELETE FROM products WHERE category_id = ?', [id]);
   await q('DELETE FROM categories WHERE id = ?', [id]);
   cleanupReplacedImage(existing.image, null);
-  res.json({ message: 'Category deleted' });
+  for (const p of products) cleanupReplacedImage(p.image_public_id && { publicId: p.image_public_id }, null);
+  res.json({ message: 'Category deleted', productsDeleted: products.length });
 };

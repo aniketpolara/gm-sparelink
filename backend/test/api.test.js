@@ -158,12 +158,21 @@ test('preview: admin only, includes drafts, same price rule', async () => {
   assert.ok(pub.body.products.every((p) => !('price' in p)));
 });
 
-test('inactive category hides its products publicly; delete guarded', async () => {
+test('inactive category hides its products publicly; stays hidden', async () => {
   await api('PUT', `/categories/${ids.cat}`, { status: 'inactive' });
   assert.equal((await api('GET', '/catalogue/public/products', null, null)).body.products.length, 0);
   assert.equal((await api('GET', '/catalogue/public/products/product-a', null, null)).status, 404);
   await api('PUT', `/categories/${ids.cat}`, { status: 'active' });
-  assert.equal((await api('DELETE', `/categories/${ids.cat}`)).status, 409);
+});
+
+test('deleting a category deletes its products', async () => {
+  const cat = (await api('POST', '/categories', { name: 'Throwaway' })).body.category._id;
+  for (const name of ['Gone 1', 'Gone 2']) assert.equal((await api('POST', '/products', { name, categoryId: cat, rate: 1, status: 'active' })).status, 201);
+  const del = await api('DELETE', `/categories/${cat}`);
+  assert.equal(del.status, 200);
+  assert.equal(del.body.productsDeleted, 2);
+  assert.equal((await api('GET', `/products?category=${cat}`)).body.products.length, 0);
+  assert.equal((await api('GET', `/products?q=Gone`)).body.products.length, 0);
 });
 
 test('admin product list, stats and validation', async () => {

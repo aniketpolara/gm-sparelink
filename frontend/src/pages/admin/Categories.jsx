@@ -21,8 +21,8 @@ export default function Categories() {
   const confirmDelete = async () => {
     setBusy(true);
     try {
-      await categoryApi.remove(deleting._id);
-      toast.success('Category deleted');
+      const { productsDeleted } = await categoryApi.remove(deleting._id);
+      toast.success(productsDeleted ? `Category and ${productsDeleted} product(s) deleted` : 'Category deleted');
       setDeleting(null);
       reload();
     } catch (err) {
@@ -77,7 +77,7 @@ export default function Categories() {
       <ConfirmDialog
         open={!!deleting}
         title="Delete category?"
-        message={deleting?.productCount ? `"${deleting.name}" has ${deleting.productCount} product(s). Move or delete them before deleting this category.` : `"${deleting?.name}" will be permanently deleted.`}
+        message={deleting?.productCount ? `"${deleting.name}" and its ${deleting.productCount} product(s) will be permanently deleted.` : `"${deleting?.name}" will be permanently deleted.`}
         busy={busy}
         onConfirm={confirmDelete}
         onCancel={() => setDeleting(null)}
