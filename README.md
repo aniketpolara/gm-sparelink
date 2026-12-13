@@ -36,11 +36,10 @@ Private link tokens are 192-bit `crypto.randomBytes` (base64url). Unknown tokens
 - MySQL 5.7+/8 or MariaDB 10.3+ (XAMPP works locally; Hostinger includes MySQL)
 - A Cloudinary account (free tier is fine). Without one, the app works but image uploads return `503`.
 
-### Backend
+### Backend (run from the repo root)
 ```bash
-cd backend
-npm install
-cp .env.example .env          # then edit values (see below)
+npm install                   # server dependencies live in the root package.json
+cp backend/.env.example backend/.env    # then edit values (see below)
 npm run seed:admin -- --email you@example.com --password "YourStrongPass1" --name "Your Name"
 npm run dev                   # http://localhost:5000
 ```
@@ -52,16 +51,17 @@ npm install
 npm run dev                   # http://localhost:5173  (proxies /api → localhost:5000)
 ```
 
+> **The built frontend (`frontend/dist`) is committed**, so the server can host the website without a build step on the host. After changing anything in `frontend/src`, run `npm run build:frontend` from the repo root and commit `frontend/dist` along with your changes.
+
 Open:
 - Admin: http://localhost:5173/admin
 - Public catalogue: http://localhost:5173/catalogue
 
 ### Tests
 ```bash
-cd backend
 npm test        # uses database gm_sparelink_test (create it first; override with TEST_DB_NAME). Its tables are dropped and recreated.
 ```
-The tests cover auth, NoSQL-injection stripping, the full price-visibility matrix (public / private ON / private OFF / per-product toggle), search leakage, revoke, expiry, preview access, inactive categories and validation.
+The tests cover auth, injection attempts, the full price-visibility matrix (public / private ON / private OFF / per-product toggle), search leakage, revoke, expiry, preview access, inactive categories and validation.
 
 ---
 
@@ -217,8 +217,9 @@ In production, the Express server also serves the built React app, so the whole 
    |---|---|
    | Root directory | `/` (repo root) |
    | Node.js version | 20.x or 22.x |
-   | Build command | `npm run build` |
+   | Build command | `npm run build` (optional: the frontend is prebuilt) |
    | Start command | `npm start` |
+   | Entry file (if asked) | `backend/src/server.js` |
 4. **Environment variables** (hPanel → app → Environment variables):
    ```
    NODE_ENV=production
@@ -242,12 +243,12 @@ In production, the Express server also serves the built React app, so the whole 
    Tables are created automatically on first start. Optionally load demo products: `npm run seed:demo`.
 6. Log in at `https://yourdomain.com/admin` → **Settings → Website URL** = `https://yourdomain.com`.
 
-**Hostinger VPS instead?** Install Node 20+, clone the repo, create `backend/.env`, run `npm run build`, then `pm2 start npm --name gm-sparelink -- start`, and put Nginx in front (`proxy_pass http://127.0.0.1:5000;`).
+**Hostinger VPS instead?** Install Node 20+, clone the repo, create `backend/.env`, run `npm install`, then `pm2 start npm --name gm-sparelink -- start`, and put Nginx in front (`proxy_pass http://127.0.0.1:5000;`).
 
 ### Separate hosting (API and frontend on different hosts)
 #### Backend (Render / Railway / VPS)
 1. Set the env vars from section 3, with `NODE_ENV=production`, a strong `JWT_SECRET`, and `CORS_ORIGINS=https://your-frontend-domain`.
-2. Build command: `npm ci`. Start command: `npm start`.
+2. Install command: `npm ci` (repo root). Start command: `npm start`.
 3. Run `npm run seed:admin -- --email ... --password ...` once, from a shell with the same env.
 4. The app runs `trust proxy = 1`, so rate limits see real client IPs behind one proxy such as Render or Nginx. Adjust in `src/app.js` if there are more hops.
 
