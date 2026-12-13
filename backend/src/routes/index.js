@@ -65,5 +65,6 @@ router.delete('/client-catalogues/:id', protect, ADMIN, clients.deleteClientCata
 
 router.get('/settings', protect, ADMIN, misc.getSettings);
 router.put('/settings', protect, ADMIN, misc.updateSettings);
+router.get('/settings/cloudinary-test', protect, ADMIN, misc.testCloudinary);
 
 export default router;

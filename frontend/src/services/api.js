@@ -57,7 +57,7 @@ export const uploadApi = {
   upload: (file, folder = 'products', onProgress) => {
     const form = new FormData();
     form.append('image', file);
-    return data(http.post('/upload', form, { params: { folder }, onUploadProgress: (e) => onProgress?.(Math.round((e.loaded / (e.total || 1)) * 100)) }));
+    return data(http.post('/upload', form, { params: { folder }, timeout: 120000, onUploadProgress: (e) => onProgress?.(Math.round((e.loaded / (e.total || 1)) * 100)) }));
   },
   remove: (publicId) => data(http.delete(`/upload/${encodeURIComponent(publicId)}`)),
 };
@@ -73,6 +73,7 @@ export const clientLinkApi = {
 export const settingsApi = {
   get: () => data(http.get('/settings')),
   update: (body) => data(http.put('/settings', body)),
+  testCloudinary: () => data(http.get('/settings/cloudinary-test', { timeout: 20000 })),
 };
 
 /** Catalogue API bound to a base path: /catalogue/public, /catalogue/client/:token or /catalogue/preview/:mode */

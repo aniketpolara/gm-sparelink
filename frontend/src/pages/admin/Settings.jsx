@@ -24,6 +24,16 @@ export default function Settings() {
   const [busy, setBusy] = useState(false);
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '', confirm: '' });
   const [pwBusy, setPwBusy] = useState(false);
+  const [cloudTest, setCloudTest] = useState(null);
+
+  const testCloudinary = async () => {
+    setCloudTest('testing');
+    try {
+      setCloudTest(await settingsApi.testCloudinary());
+    } catch (err) {
+      setCloudTest({ ok: false, message: err.message });
+    }
+  };
 
   useEffect(() => { if (data) setForm(data.settings); }, [data]);
 
@@ -97,11 +107,24 @@ export default function Settings() {
           </form>
 
           <div className="card p-5 sm:p-6">
-            <h2 className="text-sm font-bold mb-3">Image storage</h2>
+            <h2 className="text-sm font-bold mb-3">Image storage (Cloudinary)</h2>
             {data.cloudinaryEnabled ? (
-              <p className="flex items-center gap-2 text-sm text-emerald-700"><CircleCheck className="size-4" /> Cloudinary connected</p>
+              <>
+                <p className="flex items-center gap-2 text-sm text-slate-600"><CircleCheck className="size-4 text-emerald-600" /> Credentials set</p>
+                <button className="btn btn-secondary btn-sm w-full mt-3" onClick={testCloudinary} disabled={cloudTest === 'testing'}>
+                  {cloudTest === 'testing' && <Loader2 className="size-3.5 animate-spin" />} Test connection
+                </button>
+                {cloudTest && cloudTest !== 'testing' && (
+                  <p className={`mt-2 flex items-start gap-2 text-sm ${cloudTest.ok ? 'text-emerald-700' : 'text-red-600'}`}>
+                    {cloudTest.ok ? <CircleCheck className="size-4 mt-0.5 shrink-0" /> : <TriangleAlert className="size-4 mt-0.5 shrink-0" />} {cloudTest.message}
+                  </p>
+                )}
+              </>
             ) : (
-              <p className="flex items-start gap-2 text-sm text-amber-700"><TriangleAlert className="size-4 mt-0.5 shrink-0" /> Cloudinary is not configured. Set CLOUDINARY_* variables in the backend .env to enable image uploads.</p>
+              <p className="flex items-start gap-2 text-sm text-amber-700">
+                <TriangleAlert className="size-4 mt-0.5 shrink-0" />
+                <span>Image uploads are off. Missing on the server: <b>{data.cloudinaryMissing?.join(', ')}</b>. Add it to the backend .env and restart.</span>
+              </p>
             )}
           </div>
         </div>

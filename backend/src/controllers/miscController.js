@@ -1,10 +1,10 @@
 import { one, q } from '../config/db.js';
 import { mapProduct, mapSettings, PRODUCT_SELECT } from '../models/index.js';
-import { uploadBuffer, deleteImage, isOwnPublicId } from '../services/imageService.js';
+import { uploadBuffer, deleteImage, isOwnPublicId, testConnection } from '../services/imageService.js';
 import { ApiError, badRequest } from '../utils/ApiError.js';
 import { buildSet } from '../utils/helpers.js';
 import { PHONE, validate } from '../utils/validate.js';
-import { cloudinaryEnabled } from '../config/cloudinary.js';
+import { cloudinaryEnabled, cloudinaryMissing } from '../config/cloudinary.js';
 
 /* ---------- Dashboard ---------- */
 export const getStats = async (_req, res) => {
@@ -58,12 +58,14 @@ const COLUMNS = { businessName: 'business_name', tagline: 'tagline', whatsappNum
 
 const getRow = async () => mapSettings(await one('SELECT * FROM settings WHERE id = 1'));
 
-export const getSettings = async (_req, res) => res.json({ settings: await getRow(), cloudinaryEnabled });
+export const getSettings = async (_req, res) => res.json({ settings: await getRow(), cloudinaryEnabled, cloudinaryMissing });
+
+export const testCloudinary = async (_req, res) => res.json(await testConnection());
 
 export const updateSettings = async (req, res) => {
   const data = validate(req.body, SCHEMA, { partial: true });
   if (data.siteUrl) data.siteUrl = data.siteUrl.replace(/\/+$/, '');
   const { sql, params } = buildSet(data, COLUMNS);
   if (sql) await q(`UPDATE settings SET ${sql} WHERE id = 1`, params);
-  res.json({ settings: await getRow(), cloudinaryEnabled });
+  res.json({ settings: await getRow(), cloudinaryEnabled, cloudinaryMissing });
 };

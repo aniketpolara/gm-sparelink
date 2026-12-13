@@ -12,6 +12,6 @@
     "start": "node src/server.js",
     "seed:admin": "node src/scripts/createAdmin.js",
     "seed:demo": "node src/scripts/seedDemo.js",
-    "test": "node --test"
+    "test": "node --test --test-concurrency=1"
   }
 }
