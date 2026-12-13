@@ -11,7 +11,7 @@
   "scripts": {
     "start": "node backend/src/server.js",
     "dev": "node --watch backend/src/server.js",
-    "test": "node --test backend/test/",
+    "test": "npm test --prefix backend",
     "build": "node -e \"console.log('Frontend is prebuilt in frontend/dist (run npm run build:frontend after UI changes).')\"",
     "build:frontend": "npm ci --prefix frontend && npm run build --prefix frontend",
     "seed:admin": "node backend/src/scripts/createAdmin.js",
