@@ -1,5 +1,7 @@
+import { useRef, useState } from 'react';
 import { Link, NavLink } from 'react-router';
-import { FolderTree } from 'lucide-react';
+import { ArrowRight, ChevronDown, FolderTree } from 'lucide-react';
+import ProductGrid from '../../components/ProductGrid';
 import { useCatalogue } from '../../layouts/CatalogueLayout';
 import { useTitle } from '../../hooks/useAsync';
 import { EmptyState, Thumb } from '../../components/ui';
@@ -43,5 +45,61 @@ export default function Categories() {
         </div>
       ) : <EmptyState icon={FolderTree} title="No categories yet" message="Please check back soon." />}
     </div>
+  );
+}
+
+/** Mobile category list: tap a row to expand its products inline (one open at a time). */
+export function CategoryAccordion() {
+  const { base, categories } = useCatalogue();
+  const [open, setOpen] = useState(null);
+  const rows = useRef({});
+
+  const toggle = (slug) => {
+    const next = open === slug ? null : slug;
+    setOpen(next);
+    // Keep the tapped row at the top so its products are visible right below it.
+    if (next) requestAnimationFrame(() => rows.current[slug]?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
+
+  if (!categories.length) return <EmptyState icon={FolderTree} title="No categories yet" message="Please check back soon." />;
+
+  return (
+    <ul className="rounded-xl border border-slate-200/80 bg-white divide-y divide-slate-100 overflow-hidden">
+      {categories.map((c) => {
+        const isOpen = open === c.slug;
+        return (
+          <li key={c.slug} ref={(el) => (rows.current[c.slug] = el)} className="scroll-mt-20">
+            <button
+              type="button"
+              onClick={() => toggle(c.slug)}
+              aria-expanded={isOpen}
+              aria-controls={`cat-${c.slug}`}
+              className={cn('w-full flex items-center gap-3 px-3 py-3 text-left transition-colors', isOpen ? 'bg-brand-50/60' : 'active:bg-slate-50')}
+            >
+              <Thumb src={c.image?.url} alt="" className="size-12 rounded-lg shrink-0" />
+              <span className="min-w-0 flex-1">
+                <span className={cn('block text-[15px] font-semibold truncate', isOpen ? 'text-brand-700' : 'text-slate-900')}>{c.name}</span>
+                <span className="block text-xs text-slate-500 mt-0.5">{c.productCount} product{c.productCount === 1 ? '' : 's'}</span>
+              </span>
+              <span className={cn('size-8 shrink-0 rounded-full flex items-center justify-center transition-colors', isOpen ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-500')}>
+                <ChevronDown className={cn('size-4 transition-transform duration-200', isOpen && 'rotate-180')} />
+              </span>
+            </button>
+            {isOpen && (
+              <div id={`cat-${c.slug}`} className="px-3 pt-1 pb-4 bg-slate-50/60 border-t border-slate-100">
+                {c.productCount > 0 ? (
+                  <div className="pt-3"><ProductGrid params={{ category: c.slug }} /></div>
+                ) : (
+                  <p className="py-6 text-center text-sm text-slate-500">No products in this category yet.</p>
+                )}
+                <Link to={`${base}/category/${c.slug}`} className="mt-4 flex items-center justify-center gap-1 text-sm font-semibold text-brand-600">
+                  Open {c.name} <ArrowRight className="size-4" />
+                </Link>
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

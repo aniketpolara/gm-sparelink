@@ -4,7 +4,7 @@ import { ArrowRight, Search } from 'lucide-react';
 import { useCatalogue } from '../../layouts/CatalogueLayout';
 import { useTitle } from '../../hooks/useAsync';
 import ProductGrid, { SORT_OPTIONS } from '../../components/ProductGrid';
-import { CategoryChips, CategoryTile } from './Categories';
+import { CategoryAccordion, CategoryChips, CategoryTile } from './Categories';
 
 export default function Home() {
   const { base, settings, categories, catalogue } = useCatalogue();
@@ -40,7 +40,14 @@ export default function Home() {
         </div>
       </section>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6">
+      {/* Mobile: category list with expandable products */}
+      <section className="md:hidden px-4 pt-8">
+        <h2 className="text-lg font-bold mb-3">Browse by category</h2>
+        <CategoryAccordion />
+      </section>
+
+      {/* Tablet/desktop: category tiles + full product grid */}
+      <div className="hidden md:block max-w-7xl mx-auto px-4 sm:px-6">
         {categories.length > 0 && (
           <section className="pt-10">
             <div className="flex items-end justify-between mb-4">
